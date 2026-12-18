@@ -15,7 +15,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.22'
+          go-version: '1.25'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -28,12 +28,9 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Install gomobile
+      - name: Install ebitenmobile
         run: |
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          go install golang.org/x/mobile/cmd/gobind@latest
-          export PATH=$PATH:$(go env GOPATH)/bin
-          gomobile init
+          go install github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile@latest
 
       - name: Build APK
         run: |
@@ -41,10 +38,74 @@ jobs:
           export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125
           cd go
           go mod tidy
-          gomobile build -target=android/arm -androidapi 21 -o ReStoryLite.apk .
+          ebitenmobile bind -target android -javapkg com.restory.lite -o ReStoryLite.aar .
+          ls -la
+
+      - name: Build Gradle APK
+        run: |
+          mkdir -p android
+          cd android
+          cat > settings.gradle << 'EOF'
+          rootProject.name = "ReStoryLite"
+          EOF
+          cat > build.gradle << 'EOF'
+          buildscript {
+              repositories { google(); mavenCentral() }
+              dependencies { classpath 'com.android.tools.build:gradle:8.1.0' }
+          }
+          apply plugin: 'com.android.application'
+
+          android {
+              namespace 'com.restory.lite'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.restory.lite"
+                  minSdk 21
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              sourceSets {
+                  main {
+                      jniLibs.srcDirs = ['libs']
+                  }
+              }
+          }
+          repositories { google(); mavenCentral() }
+          dependencies {
+              implementation files('../go/ReStoryLite.aar')
+          }
+          EOF
+          mkdir -p src/main/java/com/restory/lite
+          cat > src/main/AndroidManifest.xml << 'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="ReStoryLite" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > src/main/java/com/restory/lite/MainActivity.java << 'EOF'
+          package com.restory.lite;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import restory.EbitenView;
+          public class MainActivity extends Activity {
+              @Override protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  setContentView(new EbitenView(this));
+              }
+          }
+          EOF
+          gradle wrapper --gradle-version 8.4
+          ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ReStoryLite-apk
-          path: go/ReStoryLite.apk
+          path: android/build/outputs/apk/debug/*.apk

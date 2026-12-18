@@ -1,7 +1,7 @@
 function love.conf(t)
     t.identity = "restory"
     t.version = "11.4"
-    t.window.title = "Restory"
+    t.window.title = "ReStoryLite"
     t.window.width = 960
     t.window.height = 540
     t.window.resizable = false

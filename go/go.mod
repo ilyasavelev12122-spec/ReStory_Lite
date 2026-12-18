@@ -1,5 +1,5 @@
 module restory
 
-go 1.25
+go 1.22
 
-require github.com/hajimehoshi/ebiten/v2 v2.10.7.
+require github.com/hajimehoshi/ebiten/v2 v2.6.7

@@ -35,21 +35,31 @@ jobs:
           python3 - << 'EOF'
           import re, pathlib
 
-          # 1) applicationId -> com.restory.lite
           p = pathlib.Path("app/build.gradle")
           s = p.read_text()
           s = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.restory.lite"', s)
-          # 2) ABI -> armeabi-v7a (только в build.gradle)
           s = re.sub(r'abiFilters\s+[^\n]+', 'abiFilters "armeabi-v7a"', s)
           s = re.sub(r'abiFilters\s*\{[^}]*\}', 'abiFilters { "armeabi-v7a" }', s, flags=re.S)
           p.write_text(s)
 
-          # 3) имя приложения
           sp = pathlib.Path("app/src/main/res/values/strings.xml")
           if sp.exists():
               t = sp.read_text()
               t = re.sub(r'(<string name="app_name">).*?(</string>)', r'\1ReStoryLite\2', t)
               sp.write_text(t)
+          EOF
+
+      - name: Patch manifest for embed
+        run: |
+          cd love-android
+          python3 - << 'EOF'
+          import pathlib
+          p = pathlib.Path("app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          if "org.love2d.android.embed" not in s:
+              s = s.replace("</application>",
+                  '        <meta-data android:name="org.love2d.android.embed" android:value="true" />\n    </application>')
+              p.write_text(s)
           EOF
 
       - name: Generate release keystore
@@ -64,6 +74,7 @@ jobs:
           cd love-android
           chmod +x gradlew
           ./gradlew assembleEmbedNoRecordRelease \
+            -Pembed=true \
             -Pandroid.injected.signing.store.file=$GITHUB_WORKSPACE/restory.keystore \
             -Pandroid.injected.signing.store.password=restory123 \
             -Pandroid.injected.signing.key.alias=restory \

@@ -11,83 +11,80 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.22'
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Install ebitenmobile
+      - name: Clone love-android
         run: |
-          go install github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile@v2.8.8
+          git clone https://github.com/love2d/love-android.git
+          cd love-android
+          git submodule update --init --recursive
 
-      - name: Build AAR
+      - name: Put game into love-android
         run: |
-          export PATH=$PATH:$(go env GOPATH)/bin
-          cd go
-          go mod tidy
-          ebitenmobile bind -target android -androidapi 21 -javapkg com.restory.lite -o ReStoryLite.aar .
+          mkdir -p love-android/app/src/main/assets/game
+          cp -r game/* love-android/app/src/main/assets/game/
 
-      - name: Build APK via Gradle
+      - name: Patch package, ABI, app name
         run: |
-          mkdir -p android/app/src/main/java/com/restory/lite
-          mkdir -p android/app/src/main/res/values
-          cat > android/settings.gradle << 'EOF'
-          rootProject.name = "ReStoryLite"
-          include ':app'
+          cd love-android
+          python3 - << 'EOF'
+          import re, pathlib
+          p = pathlib.Path("app/build.gradle")
+          s = p.read_text()
+          s = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.restory.lite"', s)
+          s = re.sub(r'abiFilters\s+[^\n]+', 'abiFilters "armeabi-v7a"', s)
+          s = re.sub(r'abiFilters\s*\{[^}]*\}', 'abiFilters { "armeabi-v7a" }', s, flags=re.S)
+          p.write_text(s)
+
+          sp = pathlib.Path("app/src/main/res/values/strings.xml")
+          if sp.exists():
+              t = sp.read_text()
+              t = re.sub(r'(<string name="app_name">).*?(</string>)', r'\1ReStoryLite\2', t)
+              sp.write_text(t)
           EOF
-          cat > android/build.gradle << 'EOF'
-          buildscript {
-              repositories { google(); mavenCentral() }
-              dependencies { classpath 'com.android.tools.build:gradle:8.1.0' }
-          }
-          allprojects { repositories { google(); mavenCentral() } }
+
+      - name: Patch manifest for embed
+        run: |
+          cd love-android
+          python3 - << 'EOF'
+          import pathlib
+          p = pathlib.Path("app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          if "org.love2d.android.embed" not in s:
+              s = s.replace("</application>",
+                  '        <meta-data android:name="org.love2d.android.embed" android:value="true" />\n    </application>')
+              p.write_text(s)
           EOF
-          cat > android/app/build.gradle << 'EOF'
-          apply plugin: 'com.android.application'
-          android {
-              namespace 'com.restory.lite'
-              compileSdk 34
-              defaultConfig { applicationId "com.restory.lite"; minSdk 21; targetSdk 34 }
-              sourceSets { main { jniLibs.srcDirs = ['libs'] } }
-          }
-          dependencies { implementation files('../../go/ReStoryLite.aar') }
-          EOF
-          cat > android/app/src/main/AndroidManifest.xml << 'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application android:label="ReStoryLite" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
-                  <activity android:name=".MainActivity" android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          EOF
-          cat > android/app/src/main/java/com/restory/lite/MainActivity.java << 'EOF'
-          package com.restory.lite;
-          import android.app.Activity;
-          import android.os.Bundle;
-          import restory.EbitenView;
-          public class MainActivity extends Activity {
-              @Override protected void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  setContentView(new EbitenView(this));
-              }
-          }
-          EOF
-          cd android
-          gradle wrapper --gradle-version 8.4
-          ./gradlew assembleDebug
+
+      - name: Generate release keystore
+        run: |
+          keytool -genkeypair -v -keystore restory.keystore -alias restory \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass restory123 -keypass restory123 \
+            -dname "CN=ReStoryLite, O=ReStory, C=RU"
+
+      - name: Build release APK
+        run: |
+          cd love-android
+          chmod +x gradlew
+          ./gradlew assembleEmbedNoRecordRelease \
+            -Pembed=true \
+            -Pandroid.injected.signing.store.file=$GITHUB_WORKSPACE/restory.keystore \
+            -Pandroid.injected.signing.store.password=restory123 \
+            -Pandroid.injected.signing.key.alias=restory \
+            -Pandroid.injected.signing.key.password=restory123
+
+      - name: Rename APK
+        run: |
+          cd love-android/app/build/outputs/apk
+          find . -name "*.apk" -exec mv {} ReStoryLite.apk \;
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ReStoryLite-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: love-android/app/build/outputs/apk/**/ReStoryLite.apk

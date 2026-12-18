@@ -22,21 +22,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
-
       - name: Install ebitenmobile
         run: |
-          go install github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile@v2.6.7
+          go install github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile@v2.8.8
 
       - name: Build AAR
         run: |
           export PATH=$PATH:$(go env GOPATH)/bin
           cd go
           go mod tidy
-          ebitenmobile bind -target android -javapkg com.restory.lite -o ReStoryLite.aar .
+          ebitenmobile bind -target android -androidapi 21 -javapkg com.restory.lite -o ReStoryLite.aar .
 
       - name: Build APK via Gradle
         run: |

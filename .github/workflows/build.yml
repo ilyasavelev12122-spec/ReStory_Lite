@@ -19,7 +19,10 @@ jobs:
           java-version: 17
 
       - name: Clone love-android
-        run: git clone --depth 1 https://github.com/love2d/love-android.git
+        run: |
+          git clone https://github.com/love2d/love-android.git
+          cd love-android
+          git submodule update --init --recursive
 
       - name: Put game into love-android
         run: |

@@ -29,16 +29,26 @@ jobs:
           mkdir -p love-android/app/src/main/assets/game
           cp -r game/* love-android/app/src/main/assets/game/
 
-      - name: Patch build.gradle for ARMv7 and name
+      - name: Patch Gradle only (ARMv7 + name)
         run: |
           cd love-android
-          # 1) Убираем arm64/x86, оставляем только armeabi-v7a
-          grep -rl "arm64-v8a" app/ | xargs sed -i 's/arm64-v8a/armeabi-v7a/g' || true
-          grep -rl "x86_64" app/ | xargs sed -i 's/x86_64/armeabi-v7a/g' || true
-          grep -rl '"x86"' app/ | xargs sed -i 's/"x86"/"armeabi-v7a"/g' || true
-          # 2) Имя приложения и APK
-          sed -i 's/app_name">.*</app_name">ReStoryLite</g' app/src/main/res/values/strings.xml || true
-          sed -i 's/archivesBaseName = .*/archivesBaseName = "ReStoryLite"/g' app/build.gradle || true
+          # ABI фильтр — только в build.gradle, не трогая C++!
+          python3 - << 'EOF'
+          import re, pathlib
+          p = pathlib.Path("app/build.gradle")
+          s = p.read_text()
+          # Заменяем содержимое abiFilters на armeabi-v7a
+          s = re.sub(r'abiFilters\s+[^\n]+', 'abiFilters "armeabi-v7a"', s)
+          s = re.sub(r'abiFilters\s*\{[^}]*\}', 'abiFilters { "armeabi-v7a" }', s, flags=re.S)
+          p.write_text(s)
+
+          # Имя приложения
+          sp = pathlib.Path("app/src/main/res/values/strings.xml")
+          if sp.exists():
+              t = sp.read_text()
+              t = re.sub(r'(<string name="app_name">).*?(</string>)', r'\1ReStoryLite\2', t)
+              sp.write_text(t)
+          EOF
 
       - name: Build embed APK
         run: |

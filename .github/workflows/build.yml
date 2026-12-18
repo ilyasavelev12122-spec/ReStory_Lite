@@ -34,7 +34,6 @@ jobs:
           cd love-android
           python3 - << 'EOF'
           import re, pathlib
-
           p = pathlib.Path("app/build.gradle")
           s = p.read_text()
           s = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.restory.lite"', s)
@@ -42,7 +41,6 @@ jobs:
           s = re.sub(r'abiFilters\s*\{[^}]*\}', 'abiFilters { "armeabi-v7a" }', s, flags=re.S)
           p.write_text(s)
 
-          # gradle.properties: включаем embed
           gp = pathlib.Path("gradle.properties")
           t = gp.read_text() if gp.exists() else ""
           if "embed=true" not in t:
@@ -74,19 +72,26 @@ jobs:
             -Pandroid.injected.signing.key.alias=restory \
             -Pandroid.injected.signing.key.password=restory123
 
-      - name: Rename APK
+      - name: Find APK
+        id: find_apk
         run: |
-          cd love-android/app/build/outputs/apk
-          find . -name "*.apk" -exec mv {} ReStoryLite.apk \;
+          echo "Ищу APK..."
+          find love-android -name "*.apk" -print
+          APK=$(find love-android -name "*.apk" | head -n1)
+          if [ -z "$APK" ]; then
+            echo "APK не найден!"; exit 1
+          fi
+          mkdir -p out
+          cp "$APK" out/ReStoryLite.apk
+          echo "APK_PATH=out/ReStoryLite.apk" >> $GITHUB_OUTPUT
+          ls -la out/
 
       - name: Verify APK contains game
         run: |
-          APK=$(find love-android/app/build/outputs/apk -name "ReStoryLite.apk" | head -n1)
-          echo "APK: $APK"
-          unzip -l "$APK" | grep -E "assets/game|main.lua" || echo "!!! ИГРА НЕ ВШИТА !!!"
+          unzip -l out/ReStoryLite.apk | grep -E "assets/game|main.lua" || echo "!!! ИГРА НЕ ВШИТА !!!"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ReStoryLite-apk
-          path: love-android/app/build/outputs/apk/**/ReStoryLite.apk
+          path: out/ReStoryLite.apk

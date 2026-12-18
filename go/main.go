@@ -7,6 +7,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	_ "golang.org/x/mobile/app"
 )
 
 const (
@@ -65,20 +66,12 @@ func (g *Game) Update() error {
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	// фон
 	screen.Fill(color.RGBA{30, 33, 41, 255})
-
-	// верстак
 	ebitenutil.DrawRect(screen, 0, 360, ScreenW, ScreenH-360, color.RGBA{64, 51, 38, 255})
-
-	// корпус PortableStation
 	ebitenutil.DrawRect(screen, 300, 140, 360, 300, color.RGBA{89, 94, 107, 255})
 	ebitenutil.DrawRect(screen, 310, 150, 340, 280, color.RGBA{35, 38, 45, 255})
-
-	// экран
 	ebitenutil.DrawRect(screen, 360, 190, 240, 160, color.RGBA{15, 20, 30, 255})
 
-	// винты
 	for _, s := range g.Screws {
 		if !s.Removed {
 			ebitenutil.DrawCircle(screen, s.X, s.Y, s.R, color.RGBA{191, 191, 204, 255})
@@ -89,7 +82,6 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 	}
 
-	// HUD
 	ebitenutil.DebugPrintAt(screen, "Винты: "+itoa(g.Removed)+"/4", 20, 20)
 	if g.State == "disassemble" {
 		ebitenutil.DebugPrintAt(screen, "Тапай по винтам, чтобы открутить", 20, 50)

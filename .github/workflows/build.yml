@@ -1,4 +1,4 @@
-name: Build Restory APK
+name: Build ReStoryLite APK
 
 on:
   push:
@@ -29,14 +29,30 @@ jobs:
           mkdir -p love-android/app/src/main/assets/game
           cp -r game/* love-android/app/src/main/assets/game/
 
+      - name: Patch build.gradle for ARMv7 and name
+        run: |
+          cd love-android
+          # 1) Убираем arm64/x86, оставляем только armeabi-v7a
+          grep -rl "arm64-v8a" app/ | xargs sed -i 's/arm64-v8a/armeabi-v7a/g' || true
+          grep -rl "x86_64" app/ | xargs sed -i 's/x86_64/armeabi-v7a/g' || true
+          grep -rl '"x86"' app/ | xargs sed -i 's/"x86"/"armeabi-v7a"/g' || true
+          # 2) Имя приложения и APK
+          sed -i 's/app_name">.*</app_name">ReStoryLite</g' app/src/main/res/values/strings.xml || true
+          sed -i 's/archivesBaseName = .*/archivesBaseName = "ReStoryLite"/g' app/build.gradle || true
+
       - name: Build embed APK
         run: |
           cd love-android
           chmod +x gradlew
           ./gradlew assembleEmbedNoRecordRelease
 
+      - name: Rename APK
+        run: |
+          cd love-android/app/build/outputs/apk
+          find . -name "*.apk" -exec mv {} ReStoryLite.apk \;
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: restory-apk
-          path: love-android/app/build/outputs/apk/**/*.apk
+          name: ReStoryLite-apk
+          path: love-android/app/build/outputs/apk/**/ReStoryLite.apk

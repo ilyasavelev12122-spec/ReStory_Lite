@@ -12,81 +12,39 @@ jobs:
       - name: Checkout restory
         uses: actions/checkout@v4
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Clone love-android
+      - name: Setup Android NDK
         run: |
-          git clone https://github.com/love2d/love-android.git
-          cd love-android
-          git submodule update --init --recursive
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Put game into love-android
+      - name: Install gomobile
         run: |
-          mkdir -p love-android/app/src/main/assets/game
-          cp -r game/* love-android/app/src/main/assets/game/
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          export PATH=$PATH:$(go env GOPATH)/bin
+          gomobile init
 
-      - name: Patch package name, ABI, app name
+      - name: Build APK
         run: |
-          cd love-android
-          python3 - << 'EOF'
-          import re, pathlib
-
-          p = pathlib.Path("app/build.gradle")
-          s = p.read_text()
-          s = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.restory.lite"', s)
-          s = re.sub(r'abiFilters\s+[^\n]+', 'abiFilters "armeabi-v7a"', s)
-          s = re.sub(r'abiFilters\s*\{[^}]*\}', 'abiFilters { "armeabi-v7a" }', s, flags=re.S)
-          p.write_text(s)
-
-          sp = pathlib.Path("app/src/main/res/values/strings.xml")
-          if sp.exists():
-              t = sp.read_text()
-              t = re.sub(r'(<string name="app_name">).*?(</string>)', r'\1ReStoryLite\2', t)
-              sp.write_text(t)
-          EOF
-
-      - name: Patch manifest for embed
-        run: |
-          cd love-android
-          python3 - << 'EOF'
-          import pathlib
-          p = pathlib.Path("app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-          if "org.love2d.android.embed" not in s:
-              s = s.replace("</application>",
-                  '        <meta-data android:name="org.love2d.android.embed" android:value="true" />\n    </application>')
-              p.write_text(s)
-          EOF
-
-      - name: Generate release keystore
-        run: |
-          keytool -genkeypair -v -keystore restory.keystore -alias restory \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass restory123 -keypass restory123 \
-            -dname "CN=ReStoryLite, O=ReStory, C=RU"
-
-      - name: Build release APK
-        run: |
-          cd love-android
-          chmod +x gradlew
-          ./gradlew assembleEmbedNoRecordRelease \
-            -Pembed=true \
-            -Pandroid.injected.signing.store.file=$GITHUB_WORKSPACE/restory.keystore \
-            -Pandroid.injected.signing.store.password=restory123 \
-            -Pandroid.injected.signing.key.alias=restory \
-            -Pandroid.injected.signing.key.password=restory123
-
-      - name: Rename APK
-        run: |
-          cd love-android/app/build/outputs/apk
-          find . -name "*.apk" -exec mv {} ReStoryLite.apk \;
+          export PATH=$PATH:$(go env GOPATH)/bin
+          export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125
+          cd go
+          go mod tidy
+          gomobile build -target=android/arm -androidapi 21 -o ReStoryLite.apk .
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ReStoryLite-apk
-          path: love-android/app/build/outputs/apk/**/ReStoryLite.apk
+          path: go/ReStoryLite.apk

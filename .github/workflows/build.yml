@@ -27,12 +27,14 @@ jobs:
         run: |
           mkdir -p love-android/app/src/main/assets/game
           cp -r game/* love-android/app/src/main/assets/game/
+          ls -la love-android/app/src/main/assets/game/
 
-      - name: Patch package, ABI, app name
+      - name: Patch Gradle for embed + ABI + package
         run: |
           cd love-android
           python3 - << 'EOF'
           import re, pathlib
+
           p = pathlib.Path("app/build.gradle")
           s = p.read_text()
           s = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.restory.lite"', s)
@@ -40,24 +42,18 @@ jobs:
           s = re.sub(r'abiFilters\s*\{[^}]*\}', 'abiFilters { "armeabi-v7a" }', s, flags=re.S)
           p.write_text(s)
 
+          # gradle.properties: включаем embed
+          gp = pathlib.Path("gradle.properties")
+          t = gp.read_text() if gp.exists() else ""
+          if "embed=true" not in t:
+              t += "\nembed=true\n"
+              gp.write_text(t)
+
           sp = pathlib.Path("app/src/main/res/values/strings.xml")
           if sp.exists():
               t = sp.read_text()
               t = re.sub(r'(<string name="app_name">).*?(</string>)', r'\1ReStoryLite\2', t)
               sp.write_text(t)
-          EOF
-
-      - name: Patch manifest for embed
-        run: |
-          cd love-android
-          python3 - << 'EOF'
-          import pathlib
-          p = pathlib.Path("app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-          if "org.love2d.android.embed" not in s:
-              s = s.replace("</application>",
-                  '        <meta-data android:name="org.love2d.android.embed" android:value="true" />\n    </application>')
-              p.write_text(s)
           EOF
 
       - name: Generate release keystore
@@ -82,6 +78,12 @@ jobs:
         run: |
           cd love-android/app/build/outputs/apk
           find . -name "*.apk" -exec mv {} ReStoryLite.apk \;
+
+      - name: Verify APK contains game
+        run: |
+          APK=$(find love-android/app/build/outputs/apk -name "ReStoryLite.apk" | head -n1)
+          echo "APK: $APK"
+          unzip -l "$APK" | grep -E "assets/game|main.lua" || echo "!!! ИГРА НЕ ВШИТА !!!"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
